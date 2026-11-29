@@ -103,21 +103,103 @@ $('#f').onsubmit=e=>{e.preventDefault();location.href=`mailto:faturrahmansyakib9
 const cv=$('#stars'),cx=cv.getContext('2d');let S=[];const rs=()=>{cv.width=innerWidth;cv.height=innerHeight;S=Array.from({length:Math.min(140,innerWidth/8)},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,r:Math.random()*1.3+.2,p:Math.random()*6}))};rs();addEventListener('resize',rs);
 (function d(t){cx.clearRect(0,0,cv.width,cv.height);S.forEach(s=>{cx.globalAlpha=.35+.35*Math.sin(t/900+s.p);cx.fillStyle='#cfe0ff';cx.beginPath();cx.arc(s.x,s.y,s.r,0,7);cx.fill()});if(!RM)requestAnimationFrame(d)})(0);
 if(!RM)setInterval(()=>{const e=document.createElement('i');e.className='shoot';e.style.left=Math.random()*70+'%';e.style.top=Math.random()*40+'%';document.body.appendChild(e);setTimeout(()=>e.remove(),1500)},4500);
-// Keep the card static on small, low-power, or reduced-motion devices.
-const card=$('#card'),st=$('#stage');
-const lowPower=navigator.hardwareConcurrency<=4||(navigator.deviceMemory&&navigator.deviceMemory<=4);
-const staticCard=RM||matchMedia('(max-width:900px), (pointer:coarse)').matches||lowPower;
-if(!staticCard){
- const CARD_SWING_LIMIT=18;
- let a=3,v=0,drag=false,tx=3;
- const ptr=e=>{const r=st.getBoundingClientRect();return(e.clientX-r.left-r.width/2)/r.width};
- card.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;drag=true;tx=a;v=0;card.setPointerCapture(e.pointerId)});
- const release=()=>{drag=false};
- card.addEventListener('pointerup',release);card.addEventListener('pointercancel',release);
- card.addEventListener('pointermove',e=>{if(drag)tx=Math.max(-CARD_SWING_LIMIT,Math.min(CARD_SWING_LIMIT,3+ptr(e)*120))});
- const startCardAnimation=()=>{(function f(){if(drag){v+=(tx-a)*.15;v*=.75}else{v+=(3-a)*.025;v*=.86}a+=v;if(a>CARD_SWING_LIMIT||a< -CARD_SWING_LIMIT){a=Math.max(-CARD_SWING_LIMIT,Math.min(CARD_SWING_LIMIT,a));v=0}card.style.transform=`translateX(-50%) rotate(${a}deg)`;requestAnimationFrame(f)})()};
- document.addEventListener('preloader:removed',startCardAnimation,{once:true});
+const card=$('#card'),stage=$('#stage'),dragHint=$('#drag-hint');
+const BASE_ANGLE=3,ANGLE_LIMIT=25,YAW_LIMIT=12;
+let angle=BASE_ANGLE,velocity=0,targetAngle=BASE_ANGLE,yaw=0,targetYaw=0;
+let dragging=false,activePointerId=null,animationStarted=false,cardVisible=false;
+let animationFrame=0,lastFrameTime=0,hintDismissed=false;
+const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+const stopCardAnimation=()=>{if(animationFrame){cancelAnimationFrame(animationFrame);animationFrame=0}lastFrameTime=0};
+const applyCardTransform=()=>{
+ const setTransform=()=>{card.style.transform=`translateX(-50%) rotateY(${yaw}deg) rotate(${angle}deg)`};
+ setTransform();
+ const bounds=card.getBoundingClientRect();
+ const fitsViewport=rect=>rect.left>=4&&rect.right<=innerWidth-4&&rect.top>=-4&&rect.bottom<=innerHeight+4;
+ if(!fitsViewport(bounds)){
+  const requestedAngle=angle,requestedYaw=yaw;
+  let low=0,high=1,best=0;
+  for(let i=0;i<12;i++){
+   const ratio=(low+high)/2;
+   angle=BASE_ANGLE+(requestedAngle-BASE_ANGLE)*ratio;
+   yaw=requestedYaw*ratio;
+   setTransform();
+   const candidate=card.getBoundingClientRect();
+   if(fitsViewport(candidate)){best=ratio;low=ratio}else high=ratio;
+  }
+  angle=BASE_ANGLE+(requestedAngle-BASE_ANGLE)*best;
+  yaw=requestedYaw*best;
+  if(dragging){targetAngle=angle;targetYaw=yaw}
+  velocity=0;
+  setTransform();
+ }
+};
+const requestCardFrame=()=>{
+ if(animationStarted&&cardVisible&&!animationFrame)animationFrame=requestAnimationFrame(animateCard);
+};
+function animateCard(time){
+ animationFrame=0;
+ if(!animationStarted||!cardVisible)return;
+ const delta=lastFrameTime?Math.min(2,(time-lastFrameTime)/16.667):1;
+ lastFrameTime=time;
+ if(RM){
+  if(dragging){angle=targetAngle;yaw=targetYaw}
+ }else if(dragging){
+  velocity+=(targetAngle-angle)*.18*delta;
+  velocity*=Math.pow(.72,delta);
+  angle+=velocity*delta;
+  yaw+=(targetYaw-yaw)*Math.min(1,.25*delta);
+ }else{
+  velocity+=(BASE_ANGLE-angle)*.025*delta;
+  velocity*=Math.pow(.86,delta);
+  angle+=velocity*delta;
+  yaw+=(0-yaw)*Math.min(1,.18*delta);
+ }
+ angle=clamp(angle,-ANGLE_LIMIT,ANGLE_LIMIT);
+ applyCardTransform();
+ const settled=RM?!dragging:!dragging&&Math.abs(angle-BASE_ANGLE)<.05&&Math.abs(yaw)<.05&&Math.abs(velocity)<.05;
+ if(settled){
+  angle=RM?angle:BASE_ANGLE;
+  if(!RM){yaw=0;velocity=0;applyCardTransform()}
+  lastFrameTime=0;
+  return;
+ }
+ if(dragging&&Math.abs(targetAngle-angle)<.05&&Math.abs(targetYaw-yaw)<.05){
+  velocity=0;
+  lastFrameTime=0;
+  return;
+ }
+ requestCardFrame();
 }
+card.addEventListener('pointerdown',event=>{
+ if(!event.isPrimary||(event.pointerType==='mouse'&&event.button!==0))return;
+ dragging=true;activePointerId=event.pointerId;velocity=0;
+ if(!hintDismissed&&dragHint){hintDismissed=true;dragHint.classList.add('is-hidden')}
+ card.setPointerCapture(event.pointerId);
+ requestCardFrame();
+});
+card.addEventListener('pointermove',event=>{
+ if(!dragging||event.pointerId!==activePointerId)return;
+ const stageBounds=stage.getBoundingClientRect();
+ const x=(event.clientX-stageBounds.left-stageBounds.width/2)/stageBounds.width;
+ targetAngle=clamp(BASE_ANGLE+x*120,-ANGLE_LIMIT,ANGLE_LIMIT);
+ const cardBounds=card.getBoundingClientRect();
+ targetYaw=clamp((event.clientX-(cardBounds.left+cardBounds.width/2))/(cardBounds.width/2)*YAW_LIMIT,-YAW_LIMIT,YAW_LIMIT);
+ requestCardFrame();
+});
+const releaseCard=event=>{
+ if(event.pointerId!==activePointerId)return;
+ activePointerId=null;dragging=false;
+ if(RM){angle=targetAngle;yaw=targetYaw;velocity=0;applyCardTransform();lastFrameTime=0;stopCardAnimation()}
+ else{targetAngle=BASE_ANGLE;targetYaw=0;requestCardFrame()}
+};
+card.addEventListener('pointerup',releaseCard);
+card.addEventListener('pointercancel',releaseCard);
+const cardObserver=new IntersectionObserver(entries=>{
+ cardVisible=entries[entries.length-1].isIntersecting;
+ if(cardVisible)requestCardFrame();else stopCardAnimation();
+},{threshold:0});
+cardObserver.observe(card);
+document.addEventListener('preloader:removed',()=>{animationStarted=true;requestCardFrame()},{once:true});
 
 function initPreloader(){
  const loader=$('#preloader'),value=$('#preloader-value'),track=$('.preloader-track'),progress=$('#preloader-progress'),status=$('#preloader-status');
