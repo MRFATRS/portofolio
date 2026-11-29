@@ -115,5 +115,80 @@ if(!staticCard){
  const release=()=>{drag=false};
  card.addEventListener('pointerup',release);card.addEventListener('pointercancel',release);
  card.addEventListener('pointermove',e=>{if(drag)tx=Math.max(-CARD_SWING_LIMIT,Math.min(CARD_SWING_LIMIT,3+ptr(e)*120))});
- (function f(){if(drag){v+=(tx-a)*.15;v*=.75}else{v+=(3-a)*.025;v*=.86}a+=v;if(a>CARD_SWING_LIMIT||a< -CARD_SWING_LIMIT){a=Math.max(-CARD_SWING_LIMIT,Math.min(CARD_SWING_LIMIT,a));v=0}card.style.transform=`translateX(-50%) rotate(${a}deg)`;requestAnimationFrame(f)})();
+ const startCardAnimation=()=>{(function f(){if(drag){v+=(tx-a)*.15;v*=.75}else{v+=(3-a)*.025;v*=.86}a+=v;if(a>CARD_SWING_LIMIT||a< -CARD_SWING_LIMIT){a=Math.max(-CARD_SWING_LIMIT,Math.min(CARD_SWING_LIMIT,a));v=0}card.style.transform=`translateX(-50%) rotate(${a}deg)`;requestAnimationFrame(f)})()};
+ document.addEventListener('preloader:removed',startCardAnimation,{once:true});
 }
+
+function initPreloader(){
+ const loader=$('#preloader'),value=$('#preloader-value'),track=$('.preloader-track'),progress=$('#preloader-progress'),status=$('#preloader-status');
+ const MIN_DURATION=1000,MAX_DURATION=8000,EXIT_DURATION=600,REDUCED_MIN_DURATION=300;
+ const SESSION_KEY='portfolio-preloader-seen';
+ let seen=false;
+ try{seen=sessionStorage.getItem(SESSION_KEY)==='1';sessionStorage.setItem(SESSION_KEY,'1')}catch(error){console.warn('Preferensi preloader tidak dapat disimpan.',error)}
+ let finished=false,failSafeTimer=0;
+ const removeLoader=()=>{loader.remove();document.body.classList.remove('preloading');document.body.classList.add('preloader-finished');document.dispatchEvent(new Event('preloader:removed'))};
+ const finish=animate=>{
+  if(finished)return;
+  finished=true;
+  clearTimeout(failSafeTimer);
+  loader.setAttribute('aria-hidden','true');
+  if(animate&&!RM){loader.classList.add('is-exiting');setTimeout(removeLoader,EXIT_DURATION)}else removeLoader();
+ };
+ if(seen){finish(false);return}
+
+ const images=[...document.images].filter(image=>image.getAttribute('src')||image.getAttribute('srcset'));
+ const completedImages=new WeakSet();
+ let settledImages=0,fontReady=false,windowReady=document.readyState==='complete';
+ const total=images.length+2,startedAt=performance.now();
+ let displayed=0,lastFrame=startedAt,forcedProgressStart=0,forcedProgressValue=0;
+ const render=percent=>{
+  const clamped=Math.max(0,Math.min(100,percent)),rounded=Math.floor(clamped);
+  value.textContent=String(rounded);
+  progress.style.width=`${clamped}%`;
+  track.setAttribute('aria-valuenow',String(rounded));
+  status.textContent=rounded===100?'Siap':'Memuat assets...';
+ };
+ const settleImage=(image,failed=false)=>{
+  if(completedImages.has(image))return;
+  completedImages.add(image);settledImages++;
+  if(failed)console.warn('Gambar gagal dimuat saat preloader berjalan.',image.currentSrc||image.src);
+ };
+ images.forEach(image=>{
+  const onComplete=()=>settleImage(image,image.naturalWidth===0);
+  if(image.complete){onComplete();return}
+  image.addEventListener('load',onComplete,{once:true});
+  image.addEventListener('error',onComplete,{once:true});
+  image.loading='eager';
+  if(image.complete)onComplete();
+ });
+ if(document.fonts&&document.fonts.ready){
+  document.fonts.ready.then(()=>{fontReady=true},error=>{fontReady=true;console.warn('Font tidak selesai dimuat.',error)});
+ }else{fontReady=true}
+ if(!windowReady)addEventListener('load',()=>{windowReady=true},{once:true});
+
+ const isReady=()=>settledImages===images.length&&fontReady&&windowReady;
+ const update=now=>{
+  if(finished)return;
+  if(forcedProgressStart){
+   const fraction=RM?1:Math.min(1,(now-forcedProgressStart)/EXIT_DURATION);
+   displayed=forcedProgressValue+(100-forcedProgressValue)*fraction;render(displayed);
+   if(fraction>=1){render(100);finish(!RM);return}
+   requestAnimationFrame(update);return;
+  }
+  const elapsed=now-startedAt,target=(settledImages+(fontReady?1:0)+(windowReady?1:0))/total*100;
+  const easing=RM?1:1-Math.exp(-Math.max(0,now-lastFrame)/180);
+  displayed+=(target-displayed)*easing;
+  if(Math.abs(target-displayed)<.1)displayed=target;
+  lastFrame=now;render(displayed);
+  const minDuration=RM?REDUCED_MIN_DURATION:MIN_DURATION;
+  if(isReady()&&elapsed>=minDuration&&displayed>=99.9){render(100);finish(!RM);return}
+  requestAnimationFrame(update);
+ };
+ failSafeTimer=setTimeout(()=>{
+  if(RM){render(100);finish(false);return}
+  forcedProgressValue=displayed;forcedProgressStart=performance.now();
+ },MAX_DURATION-2*EXIT_DURATION);
+ requestAnimationFrame(update);
+}
+
+initPreloader();
