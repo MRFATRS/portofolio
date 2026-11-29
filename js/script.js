@@ -1,0 +1,88 @@
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const SOUND_CONFIG={volume:.045,pitchVariation:.03,storageKey:'portfolio-click-sound',sounds:{soft:{frequency:760,endFrequency:520,duration:.06,gain:.65},tab:{frequency:980,endFrequency:720,duration:.055,gain:.65},open:{frequency:520,endFrequency:340,duration:.08,gain:.8},close:{frequency:680,endFrequency:380,duration:.075,gain:.75}}};
+let soundContext=null,soundEnabled=true;
+const soundButton=$('#snd');
+try{soundEnabled=localStorage.getItem(SOUND_CONFIG.storageKey)!=='off'}catch(error){console.warn('Preferensi suara tidak dapat dibaca.',error)}
+const updateSoundButton=()=>{soundButton.setAttribute('aria-pressed',String(soundEnabled));soundButton.setAttribute('aria-label',`Suara klik: ${soundEnabled?'aktif':'mati'}`);soundButton.textContent=soundEnabled?'🔊':'🔈'};
+const setSoundEnabled=enabled=>{soundEnabled=enabled;updateSoundButton();try{localStorage.setItem(SOUND_CONFIG.storageKey,soundEnabled?'on':'off')}catch(error){console.warn('Preferensi suara tidak dapat disimpan.',error)}};
+function playSound(type){
+ if(!soundEnabled||RM)return;
+ const preset=SOUND_CONFIG.sounds[type]||SOUND_CONFIG.sounds.soft;
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ if(!AudioContextClass)return;
+ soundContext=soundContext||new AudioContextClass();
+ if(soundContext.state==='suspended')soundContext.resume().catch(error=>console.warn('AudioContext tidak dapat dilanjutkan.',error));
+ const now=soundContext.currentTime,variation=1+(Math.random()*2-1)*SOUND_CONFIG.pitchVariation;
+ const oscillator=soundContext.createOscillator(),gain=soundContext.createGain();
+ const duration=preset.duration,peak=SOUND_CONFIG.volume*preset.gain;
+ oscillator.type='triangle';
+ oscillator.frequency.setValueAtTime(preset.frequency*variation,now);
+ oscillator.frequency.exponentialRampToValueAtTime(preset.endFrequency*variation,now+duration);
+ gain.gain.setValueAtTime(.0001,now);
+ gain.gain.exponentialRampToValueAtTime(peak,now+.004);
+ gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+ oscillator.connect(gain);gain.connect(soundContext.destination);
+ oscillator.start(now);oscillator.stop(now+duration+.005);
+}
+updateSoundButton();
+document.addEventListener('pointerdown',e=>{if(e.button!==0||!e.isPrimary)return;const target=e.target.closest('[data-snd]');if(target)playSound(target.dataset.snd)});
+document.addEventListener('click',e=>{
+ const toggle=e.target.closest('#snd');
+ if(toggle){setSoundEnabled(!soundEnabled);if(soundEnabled)playSound('soft');return}
+ if(e.detail===0){const target=e.target.closest('[data-snd]');if(target)playSound(target.dataset.snd)}
+});
+$('#y').textContent=new Date().getFullYear();
+const CERTS=[{s:"assets/images/usb2026-live-coding-juara1.jpg",t:"Juara 1 Live Coding",d:"USB 2026",a:"Sertifikat Juara 1 Live Coding USB 2026"},{s:"assets/images/usb2026-pengembangan-bisnis-tik-harapan1.jpg",t:"Juara Harapan 1 Pengembangan Bisnis TIK",d:"USB 2026",a:"Sertifikat Juara Harapan 1 Pengembangan Bisnis TIK USB 2026"},{s:"assets/images/usb2026-menulis-artikel-peserta.jpg",t:"Peserta Menulis Artikel",d:"USB 2026",a:"Sertifikat peserta lomba Menulis Artikel USB 2026"}];
+const MUSIC_TRACKS=[{type:'track',id:'3hEfpBHxgieRLz4t3kLNEg'}];
+const musicPlayer=$('#music-player'),musicLink=$('#music-link');
+if(MUSIC_TRACKS.length){
+ const track=MUSIC_TRACKS[0],player=document.createElement('iframe');
+ player.className='music-player';player.title='Spotify player';player.loading='lazy';
+ player.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+ player.src=`https://open.spotify.com/embed/${encodeURIComponent(track.type)}/${encodeURIComponent(track.id)}?utm_source=generator&theme=0`;
+ musicPlayer.append(player);
+ musicLink.href=`https://open.spotify.com/${encodeURIComponent(track.type)}/${encodeURIComponent(track.id)}`;
+}else{musicLink.hidden=true}
+$('#cg').innerHTML=CERTS.map((c,i)=>`<button class="cert" data-i="${i}" data-snd="open"><img src="${c.s}" alt="${c.a}" loading="lazy"><div><b>${c.t}</b><span>${c.d}</span></div></button>`).join('');
+const SK=[["Python","python-plain"],["C++","cplusplus-plain"],["Java","java-plain"],["Pascal"],["HTML5","html5-plain"],["CSS3","css3-plain"],["JavaScript","javascript-plain"],["PHP","php-plain"],["MySQL","mysql-plain"],["Oracle SQL","oracle-original"],["Git","git-plain"],["GitHub","github-original"],["XAMPP","xampp-original"],["Linux","linux-plain"],["R","r-plain"],["Figma","figma-plain"]];
+$('#tg').innerHTML=SK.map(([n,i])=>`<div class="tk">${i?`<i class="devicon-${i}"></i>`:`<div class="mo">${n[0]}</div>`}${n}</div>`).join('');
+// tabs
+$$('.tabs button').forEach(b=>b.onclick=()=>{$$('.tabs button,.pn').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on')});
+// lightbox
+let li=0;const lb=$('#lb'),lim=$('img',lb);const show=i=>{li=(i+3)%3;lim.src=CERTS[li].s;lim.alt=CERTS[li].a;lb.classList.add('on');$('.x',lb).focus()};
+document.addEventListener('click',e=>{const c=e.target.closest('.cert');if(c)show(+c.dataset.i)});
+document.addEventListener('keydown',e=>{
+ if((e.key==='Enter'||e.key===' ')&&!e.repeat&&e.target.matches('.cert[role="button"]')){e.preventDefault();playSound('open');show(+e.target.dataset.i)}
+ if(!lb.classList.contains('on'))return;
+ if(e.key==='Escape'){playSound('close');lb.classList.remove('on')}
+ if(e.key==='ArrowRight'){playSound('tab');show(li+1)}
+ if(e.key==='ArrowLeft'){playSound('tab');show(li-1)}
+});
+lb.onclick=e=>{if(e.target===lb||e.target.className==='x')lb.classList.remove('on')};$('.pv',lb).onclick=()=>show(li-1);$('.nx',lb).onclick=()=>show(li+1);
+// scrollspy + top button
+const secs=$$('main section'),links=$$('.nav a');
+addEventListener('scroll',()=>{let cur=secs[0].id;secs.forEach(s=>{if(scrollY>=s.offsetTop-260)cur=s.id});links.forEach(a=>a.classList.toggle('on',a.hash==='#'+cur));$('#top').classList.toggle('s',scrollY>500&&cur!=='portfolio')},{passive:true});
+// glitch once + count up
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;io.unobserve(e.target);const t=e.target;if(t.classList.contains('glt'))t.classList.add('go');else{const n=+t.dataset.n;let k=0;const it=setInterval(()=>{t.textContent=++k;if(k>=n)clearInterval(it)},300)}}),{threshold:.6});
+$$('.glt,[data-n]').forEach(x=>io.observe(x));
+// form -> mailto
+$('#f').onsubmit=e=>{e.preventDefault();location.href=`mailto:faturrahmansyakib95@gmail.com?subject=${encodeURIComponent($('#s').value||'Pesan dari portofolio')}&body=${encodeURIComponent($('#m').value+'\n\n— '+$('#n').value)}`};
+// stars
+const cv=$('#stars'),cx=cv.getContext('2d');let S=[];const rs=()=>{cv.width=innerWidth;cv.height=innerHeight;S=Array.from({length:Math.min(140,innerWidth/8)},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,r:Math.random()*1.3+.2,p:Math.random()*6}))};rs();addEventListener('resize',rs);
+(function d(t){cx.clearRect(0,0,cv.width,cv.height);S.forEach(s=>{cx.globalAlpha=.35+.35*Math.sin(t/900+s.p);cx.fillStyle='#cfe0ff';cx.beginPath();cx.arc(s.x,s.y,s.r,0,7);cx.fill()});if(!RM)requestAnimationFrame(d)})(0);
+if(!RM)setInterval(()=>{const e=document.createElement('i');e.className='shoot';e.style.left=Math.random()*70+'%';e.style.top=Math.random()*40+'%';document.body.appendChild(e);setTimeout(()=>e.remove(),1500)},4500);
+// Keep the card static on small, low-power, or reduced-motion devices.
+const card=$('#card'),st=$('#stage');
+const lowPower=navigator.hardwareConcurrency<=4||(navigator.deviceMemory&&navigator.deviceMemory<=4);
+const staticCard=RM||matchMedia('(max-width:900px), (pointer:coarse)').matches||lowPower;
+if(!staticCard){
+ const CARD_SWING_LIMIT=18;
+ let a=3,v=0,drag=false,tx=3;
+ const ptr=e=>{const r=st.getBoundingClientRect();return(e.clientX-r.left-r.width/2)/r.width};
+ card.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;drag=true;tx=a;v=0;card.setPointerCapture(e.pointerId)});
+ const release=()=>{drag=false};
+ card.addEventListener('pointerup',release);card.addEventListener('pointercancel',release);
+ card.addEventListener('pointermove',e=>{if(drag)tx=Math.max(-CARD_SWING_LIMIT,Math.min(CARD_SWING_LIMIT,3+ptr(e)*120))});
+ (function f(){if(drag){v+=(tx-a)*.15;v*=.75}else{v+=(3-a)*.025;v*=.86}a+=v;if(a>CARD_SWING_LIMIT||a< -CARD_SWING_LIMIT){a=Math.max(-CARD_SWING_LIMIT,Math.min(CARD_SWING_LIMIT,a));v=0}card.style.transform=`translateX(-50%) rotate(${a}deg)`;requestAnimationFrame(f)})();
+}
