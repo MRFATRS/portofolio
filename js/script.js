@@ -50,8 +50,39 @@ $('#tg').innerHTML=SK.map(([n,i])=>`<div class="tk">${i?`<i class="devicon-${i}"
 // tabs
 $$('.tabs button').forEach(b=>b.onclick=()=>{$$('.tabs button,.pn').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on')});
 // lightbox
-let li=0;const lb=$('#lb'),lim=$('img',lb);const show=i=>{li=(i+3)%3;lim.src=CERTS[li].s;lim.alt=CERTS[li].a;lb.classList.add('on');$('.x',lb).focus()};
-document.addEventListener('click',e=>{const c=e.target.closest('.cert');if(c)show(+c.dataset.i)});
+const PROJECT_IMAGES=[
+ {id:'blue-arena',thumbnail:'assets/images/project-blue-arena-futsal-thumb.jpg',full:'assets/images/project-blue-arena-futsal.jpg',thumbnailWidth:800,thumbnailHeight:363,fullWidth:1917,alt:'Halaman beranda Blue Arena Futsal dengan menu Gallery, Booking, Lapangan Dipesan, dan FAQ'},
+ {id:'rental',thumbnail:'assets/images/project-rental-pendakian-thumb.jpg',full:'assets/images/project-rental-pendakian.jpg',thumbnailWidth:800,thumbnailHeight:366,fullWidth:1901,alt:'Halaman beranda aplikasi Rental Alat Pendakian dengan katalog tenda, carrier, dan sleeping bag'},
+ {id:'personal-portfolio',thumbnail:'assets/images/project-personal-portfolio-thumb.jpg',full:'assets/images/project-personal-portfolio.jpg',thumbnailWidth:800,thumbnailHeight:362,fullWidth:1905,alt:'Tampilan beranda Personal Portfolio dengan navigasi Home, About, Portfolio, Contact, dan kartu profil developer'}
+];
+PROJECT_IMAGES.forEach(project=>{
+ const button=$(`[data-project-image="${project.id}"]`),image=$('img',button);
+ image.sizes='(max-width: 900px) 90vw, 322px';
+ image.srcset=`${project.thumbnail} ${project.thumbnailWidth}w, ${project.full} ${project.fullWidth}w`;
+ image.src=project.thumbnail;
+ image.alt=project.alt;
+});
+const LIGHTBOX_ITEMS=[...CERTS,...PROJECT_IMAGES.map(project=>({s:project.full,a:project.alt}))];
+let li=0;const lb=$('#lb'),lim=$('img',lb),lbStatus=$('.lb-status',lb);
+const show=i=>{
+ li=(i+LIGHTBOX_ITEMS.length)%LIGHTBOX_ITEMS.length;
+ const item=LIGHTBOX_ITEMS[li];
+ lb.classList.add('on','loading');
+ lim.hidden=false;
+ lbStatus.textContent='Memuat gambar…';
+ lim.alt=item.a;
+ lim.onload=()=>{lb.classList.remove('loading');lbStatus.textContent=''};
+ lim.onerror=()=>{lb.classList.remove('loading');lim.hidden=true;lbStatus.textContent='Gambar penuh gagal dimuat.'};
+ lim.src=item.s;
+ if(lim.complete){if(lim.naturalWidth){lb.classList.remove('loading');lbStatus.textContent=''}else{lim.onerror()}}
+ $('.x',lb).focus();
+};
+document.addEventListener('click',e=>{
+ const certificate=e.target.closest('.cert');
+ if(certificate)show(+certificate.dataset.i);
+ const project=e.target.closest('[data-project-image]');
+ if(project){const index=PROJECT_IMAGES.findIndex(item=>item.id===project.dataset.projectImage);if(index<0)throw new Error(`Unknown project image: ${project.dataset.projectImage}`);show(CERTS.length+index)}
+});
 document.addEventListener('keydown',e=>{
  if((e.key==='Enter'||e.key===' ')&&!e.repeat&&e.target.matches('.cert[role="button"]')){e.preventDefault();playSound('open');show(+e.target.dataset.i)}
  if(!lb.classList.contains('on'))return;
